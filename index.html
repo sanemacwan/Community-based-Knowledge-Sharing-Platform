@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CommuniKnow | Premium Knowledge Network</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore-compat.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .hidden { display: none; }
+        .community-card:hover { transform: translateY(-2px); transition: all 0.2s ease; }
+        .glass { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px); }
+        .vote-btn:active { transform: scale(0.9); }
+    </style>
+</head>
+<body class="bg-[#f8fafc] text-slate-900">
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 z-[100] flex items-center justify-center bg-white">
+        <div class="flex flex-col items-center">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mb-4"></div>
+            <p class="text-slate-500 font-medium">Connecting to network...</p>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="bg-white/80 border-b border-slate-200 sticky top-0 z-50 glass">
+        <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-2 cursor-pointer" onclick="app.setView('feed')">
+                <div class="bg-indigo-600 p-1.5 rounded-lg shadow-lg shadow-indigo-200">
+                    <i data-lucide="zap" class="w-5 h-5 text-white"></i>
+                </div>
+                <span class="text-xl font-extrabold tracking-tight text-slate-900">CommuniKnow</span>
+            </div>
+
+            <div class="flex items-center space-x-6">
+                <button onclick="app.setView('feed')" id="nav-feed" class="text-sm font-bold text-indigo-600">Explore</button>
+                <button onclick="app.setView('moderation')" id="nav-mod" class="hidden flex items-center space-x-1 text-sm font-bold text-slate-500 hover:text-slate-800 transition-colors">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i><span>Mod</span>
+                </button>
+                <button onclick="app.setView('admin')" id="nav-admin" class="hidden flex items-center space-x-1 text-sm font-bold text-slate-500 hover:text-slate-800 transition-colors">
+                    <i data-lucide="settings" class="w-4 h-4"></i><span>Admin</span>
+                </button>
+
+                <div class="flex items-center space-x-4 border-l pl-6 ml-2 border-slate-200">
+                    <div class="text-right hidden sm:block">
+                        <div class="flex items-center justify-end gap-1.5">
+                            <span id="user-reputation" class="text-[10px] font-black bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded">0 REP</span>
+                            <p id="user-name" class="text-xs font-bold text-slate-900">Guest</p>
+                        </div>
+                        <p id="user-role" class="text-[10px] uppercase text-slate-400 font-bold tracking-widest">Level 1</p>
+                    </div>
+                    <div class="w-9 h-9 bg-slate-100 rounded-full flex items-center justify-center border-2 border-white shadow-sm overflow-hidden">
+                        <i data-lucide="user" class="w-5 h-5 text-slate-400"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-6xl mx-auto px-4 py-8">
+        <!-- Feed View -->
+        <div id="view-feed" class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+            <!-- Sidebar -->
+            <div class="lg:col-span-1 space-y-6">
+                <div>
+                    <h2 class="text-[11px] font-black uppercase tracking-[0.2em] text-slate-400 mb-4 px-2">Trending Hubs</h2>
+                    <div id="community-list" class="space-y-1">
+                        <!-- Dynamic Communities -->
+                    </div>
+                </div>
+                
+                <div class="bg-indigo-50 rounded-2xl p-4 border border-indigo-100">
+                    <h3 class="text-xs font-bold text-indigo-900 mb-2">Grow your reputation</h3>
+                    <p class="text-[11px] text-indigo-700 leading-relaxed">Answer questions and get upvotes to earn reputation points and unlock moderator tools.</p>
+                </div>
+            </div>
+
+            <!-- Content Area -->
+            <div class="lg:col-span-3 space-y-6">
+                <!-- Feed Headers / Hero -->
+                <div id="feed-header" class="flex items-center justify-between mb-4">
+                    <div>
+                        <h1 class="text-2xl font-extrabold text-slate-900">The Knowledge Stream</h1>
+                        <p class="text-sm text-slate-500">Discover insights from across the globe</p>
+                    </div>
+                    <button class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 transition-all shadow-lg shadow-indigo-100">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Ask Community
+                    </button>
+                </div>
+
+                <div id="community-header" class="hidden bg-slate-900 rounded-3xl p-10 text-white shadow-2xl mb-10 relative overflow-hidden">
+                    <div class="relative z-10">
+                        <span class="text-[10px] font-black uppercase tracking-widest bg-white/10 px-2.5 py-1 rounded mb-4 inline-block">Featured Community</span>
+                        <h1 id="active-comm-name" class="text-4xl font-black mb-3">Community Name</h1>
+                        <p id="active-comm-desc" class="text-slate-400 text-lg max-w-2xl font-medium"></p>
+                        
+                        <div class="mt-10 flex gap-6">
+                            <button onclick="app.setTab('questions')" id="tab-questions" class="text-sm font-black border-b-2 border-white pb-1">Questions</button>
+                            <button onclick="app.setTab('about')" id="tab-about" class="text-sm font-black text-slate-500 hover:text-white pb-1 transition-colors">Mission & Stats</button>
+                        </div>
+                    </div>
+                    <div class="absolute -right-20 -bottom-20 opacity-10">
+                        <i data-lucide="message-circle" class="w-80 h-80"></i>
+                    </div>
+                </div>
+
+                <!-- Main Containers -->
+                <div id="posts-container" class="space-y-6">
+                    <!-- Posts will render here -->
+                </div>
+
+                <div id="about-container" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-10">
+                    <div class="max-w-3xl">
+                        <h2 class="text-2xl font-black mb-6">About this Community</h2>
+                        <p id="about-text" class="text-slate-600 leading-relaxed text-lg mb-8"></p>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div class="p-6 bg-slate-50 rounded-2xl border border-slate-100">
+                                <p class="text-2xl font-black text-indigo-600" id="stat-members">0</p>
+                                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Active Members</p>
+                            </div>
+                            <div class="p-6 bg-slate-50 rounded-2xl border border-slate-100">
+                                <p class="text-2xl font-black text-emerald-600">Verified</p>
+                                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Knowledge Status</p>
+                            </div>
+                            <div class="p-6 bg-slate-50 rounded-2xl border border-slate-100">
+                                <p class="text-2xl font-black text-amber-600">Daily</p>
+                                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Updates</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mod & Admin views (simpler) -->
+        <div id="view-moderation" class="hidden max-w-4xl mx-auto space-y-6">
+            <h1 class="text-3xl font-black">Moderation Queue</h1>
+            <div id="mod-queue-container" class="space-y-4"></div>
+        </div>
+
+        <div id="view-admin" class="hidden max-w-4xl mx-auto space-y-6">
+            <h1 class="text-3xl font-black">Platform Settings</h1>
+            <div id="admin-user-list" class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden"></div>
+        </div>
+    </main>
+
+    <script>
+        const firebaseConfig = JSON.parse(__firebase_config);
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'knowledge-platform-premium';
+
+        const app = {
+            user: null,
+            userData: null,
+            activeView: 'feed',
+            activeCommunityId: null,
+            activeTab: 'questions',
+            data: { communities: [], posts: [], answers: [], users: [] },
+
+            async init() {
+                auth.onAuthStateChanged(async (user) => {
+                    this.user = user;
+                    if (user) {
+                        await this.fetchUserProfile();
+                        this.setupListeners();
+                    } else {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            auth.signInWithCustomToken(__initial_auth_token);
+                        } else {
+                            auth.signInAnonymously();
+                        }
+                    }
+                });
+            },
+
+            async fetchUserProfile() {
+                const userRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('users').doc(this.user.uid);
+                const docSnap = await userRef.get();
+                if (docSnap.exists) {
+                    this.userData = docSnap.data();
+                } else {
+                    this.userData = { 
+                        uid: this.user.uid, 
+                        role: 'admin', 
+                        displayName: 'Scholar_' + this.user.uid.slice(0, 4),
+                        reputation: 150,
+                        joinedAt: firebase.firestore.Timestamp.now()
+                    };
+                    await userRef.set(this.userData);
+                }
+                this.updateUI();
+                document.getElementById('loading-overlay').classList.add('hidden');
+            },
+
+            setupListeners() {
+                const base = db.collection('artifacts').doc(appId).collection('public').doc('data');
+                
+                base.collection('communities').onSnapshot(snap => {
+                    this.data.communities = snap.docs.map(d => ({id: d.id, ...d.data()}));
+                    this.renderCommunities();
+                    if (this.data.communities.length === 0) this.seedInitialData();
+                });
+
+                base.collection('posts').onSnapshot(snap => {
+                    this.data.posts = snap.docs.map(d => ({id: d.id, ...d.data()}));
+                    this.renderFeed();
+                });
+
+                base.collection('answers').onSnapshot(snap => {
+                    this.data.answers = snap.docs.map(d => ({id: d.id, ...d.data()}));
+                    this.renderFeed();
+                    this.renderModQueue();
+                });
+
+                base.collection('users').onSnapshot(snap => {
+                    this.data.users = snap.docs.map(d => ({id: d.id, ...d.data()}));
+                    this.renderAdmin();
+                });
+            },
+
+            async seedInitialData() {
+                if (this.userData.role !== 'admin') return;
+                const base = db.collection('artifacts').doc(appId).collection('public').doc('data');
+                
+                const comms = [
+                    { name: 'Science Fiction', desc: 'Space opera, cyberpunk, and future tech.', about: 'Home for dreamers of the tomorrow. Discuss Asimov, Dune, and modern masterpieces.', members: 4500 },
+                    { name: 'Technology', desc: 'Silicon, AI, and hardware evolution.', about: 'From quantum computing to GPU benchmarks, stay ahead of the curve.', members: 12000 },
+                    { name: 'Movies', desc: 'Cinematic critiques and industry news.', about: 'Deep dives into directing styles, scripts, and the magic of film.', members: 8900 },
+                    { name: 'Global News', desc: 'Unbiased reporting on world events.', about: 'Real-time discussions on economics, geopolitics, and society.', members: 25000 }
+                ];
+
+                for (const c of comms) {
+                    const doc = await base.collection('communities').add({
+                        name: c.name, description: c.desc, about: c.about, memberCount: c.members
+                    });
+                    
+                    // Add a sample post for each
+                    await base.collection('posts').add({
+                        communityId: doc.id,
+                        title: `Welcome to ${c.name}!`,
+                        content: `What is the most influential part of ${c.name} in your opinion?`,
+                        authorId: this.user.uid,
+                        votes: 12,
+                        voters: {}
+                    });
+                }
+            },
+
+            setView(viewName) {
+                this.activeView = viewName;
+                document.querySelectorAll('main > div').forEach(el => el.classList.add('hidden'));
+                const target = viewName === 'community-detail' ? 'view-feed' : 'view-' + viewName;
+                document.getElementById(target).classList.remove('hidden');
+                this.renderFeed();
+                this.updateUI();
+            },
+
+            setTab(tab) {
+                this.activeTab = tab;
+                this.renderFeed();
+            },
+
+            updateUI() {
+                document.getElementById('user-name').innerText = this.userData.displayName;
+                document.getElementById('user-role').innerText = this.userData.role === 'admin' ? 'Elite Admin' : 'Member';
+                document.getElementById('user-reputation').innerText = `${this.userData.reputation || 0} REP`;
+                
+                if (['admin', 'moderator'].includes(this.userData.role)) document.getElementById('nav-mod').classList.remove('hidden');
+                if (this.userData.role === 'admin') document.getElementById('nav-admin').classList.remove('hidden');
+                
+                lucide.createIcons();
+            },
+
+            renderCommunities() {
+                const container = document.getElementById('community-list');
+                container.innerHTML = this.data.communities.map(c => `
+                    <button onclick="app.selectCommunity('${c.id}')" class="community-card w-full text-left px-4 py-3 rounded-xl transition-all ${this.activeCommunityId === c.id ? 'bg-white shadow-md border border-slate-100' : 'hover:bg-slate-200/50'}">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600 font-black text-xs">
+                                ${c.name[0]}
+                            </div>
+                            <div>
+                                <p class="font-bold text-sm text-slate-800">${c.name}</p>
+                                <p class="text-[10px] text-slate-400 font-bold uppercase tracking-tight">${c.memberCount} Mbrs</p>
+                            </div>
+                        </div>
+                    </button>
+                `).join('');
+            },
+
+            selectCommunity(id) {
+                this.activeCommunityId = id;
+                this.activeTab = 'questions';
+                this.setView('community-detail');
+            },
+
+            renderFeed() {
+                const commHeader = document.getElementById('community-header');
+                const feedHeader = document.getElementById('feed-header');
+                const postContainer = document.getElementById('posts-container');
+                const aboutContainer = document.getElementById('about-container');
+
+                if (this.activeCommunityId) {
+                    const comm = this.data.communities.find(c => c.id === this.activeCommunityId);
+                    commHeader.classList.remove('hidden');
+                    feedHeader.classList.add('hidden');
+                    document.getElementById('active-comm-name').innerText = comm.name;
+                    document.getElementById('active-comm-desc').innerText = comm.description;
+                    document.getElementById('stat-members').innerText = comm.memberCount;
+                    
+                    if (this.activeTab === 'about') {
+                        postContainer.classList.add('hidden');
+                        aboutContainer.classList.remove('hidden');
+                        document.getElementById('about-text').innerText = comm.about;
+                    } else {
+                        postContainer.classList.remove('hidden');
+                        aboutContainer.classList.add('hidden');
+                    }
+                } else {
+                    commHeader.classList.add('hidden');
+                    feedHeader.classList.remove('hidden');
+                    postContainer.classList.remove('hidden');
+                    aboutContainer.classList.add('hidden');
+                }
+
+                const filtered = this.activeCommunityId 
+                    ? this.data.posts.filter(p => p.communityId === this.activeCommunityId)
+                    : this.data.posts;
+
+                postContainer.innerHTML = filtered.map(post => {
+                    const postAnswers = this.data.answers.filter(a => a.postId === post.id && a.status === 'published');
+                    const userVote = post.voters?.[this.user.uid] || 0;
+                    
+                    return `
+                        <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-8 hover:border-indigo-200 transition-all flex gap-8">
+                            <!-- Voting Column -->
+                            <div class="flex flex-col items-center gap-2">
+                                <button onclick="app.vote('${post.id}', 1)" class="vote-btn p-2 rounded-lg ${userVote === 1 ? 'bg-orange-100 text-orange-600' : 'hover:bg-slate-100 text-slate-400'}">
+                                    <i data-lucide="chevron-up" class="w-6 h-6"></i>
+                                </button>
+                                <span class="text-lg font-black ${userVote !== 0 ? 'text-orange-600' : 'text-slate-600'}">${post.votes || 0}</span>
+                                <button onclick="app.vote('${post.id}', -1)" class="vote-btn p-2 rounded-lg ${userVote === -1 ? 'bg-indigo-100 text-indigo-600' : 'hover:bg-slate-100 text-slate-400'}">
+                                    <i data-lucide="chevron-down" class="w-6 h-6"></i>
+                                </button>
+                            </div>
+
+                            <!-- Content Column -->
+                            <div class="flex-1">
+                                <div class="flex items-center gap-2 mb-3">
+                                    <span class="text-[10px] font-black uppercase tracking-widest bg-slate-100 text-slate-500 px-2 py-0.5 rounded">
+                                        ${this.data.communities.find(c => c.id === post.communityId)?.name || 'General'}
+                                    </span>
+                                    <span class="text-[10px] font-bold text-slate-300">Posted by Anonymous</span>
+                                </div>
+                                <h3 class="text-2xl font-black mb-3 text-slate-800 leading-tight">${post.title}</h3>
+                                <p class="text-slate-600 mb-6 text-sm leading-relaxed font-medium">${post.content}</p>
+                                
+                                <div class="flex items-center gap-6 mb-8 text-slate-400">
+                                    <div class="flex items-center gap-1.5 cursor-pointer hover:text-indigo-600">
+                                        <i data-lucide="message-square" class="w-4 h-4"></i>
+                                        <span class="text-xs font-bold">${postAnswers.length} Answers</span>
+                                    </div>
+                                    <div onclick="app.sharePost('${post.id}')" class="flex items-center gap-1.5 cursor-pointer hover:text-indigo-600">
+                                        <i data-lucide="share-2" class="w-4 h-4"></i>
+                                        <span class="text-xs font-bold">Share</span>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-4 bg-slate-50/50 p-6 rounded-2xl border border-slate-100">
+                                    <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 mb-4">Community Responses</h4>
+                                    ${postAnswers.map(a => `
+                                        <div class="bg-white p-4 rounded-xl border border-slate-100 shadow-sm relative group">
+                                            <p class="text-sm text-slate-700 leading-relaxed font-medium">${a.content}</p>
+                                            <div class="flex items-center gap-2 mt-3">
+                                                <div class="w-4 h-4 rounded-full bg-indigo-600 text-[8px] flex items-center justify-center text-white">S</div>
+                                                <span class="text-[10px] font-bold text-slate-400">${a.authorName} • Verified Contributor</span>
+                                            </div>
+                                        </div>
+                                    `).join('') || '<p class="text-xs text-slate-400 italic">This discussion is just beginning. Share your insight below.</p>'}
+                                    <div class="flex gap-3 mt-6 pt-6 border-t border-slate-200/50">
+                                        <input id="ans-${post.id}" type="text" placeholder="Add to the conversation..." class="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all shadow-sm">
+                                        <button onclick="app.submitAnswer('${post.id}')" class="bg-slate-900 text-white px-6 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 shadow-lg active:scale-95 transition-all">Submit</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+                lucide.createIcons();
+            },
+
+            async vote(postId, delta) {
+                const post = this.data.posts.find(p => p.id === postId);
+                const voters = post.voters || {};
+                const currentVote = voters[this.user.uid] || 0;
+                
+                let newVote = delta;
+                if (currentVote === delta) newVote = 0; // Un-vote
+                
+                const voteDiff = newVote - currentVote;
+                voters[this.user.uid] = newVote;
+                
+                await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('posts').doc(postId).update({
+                    votes: (post.votes || 0) + voteDiff,
+                    voters: voters
+                });
+            },
+
+            async sharePost(id) {
+                const url = window.location.href + '#post-' + id;
+                navigator.clipboard.writeText(url);
+                alert('Discussion link copied to clipboard!');
+            },
+
+            async submitAnswer(postId) {
+                const input = document.getElementById('ans-' + postId);
+                const content = input.value.trim();
+                if (!content) return;
+                
+                await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('answers').add({
+                    postId, content, authorId: this.user.uid, authorName: this.userData.displayName,
+                    status: 'pending', createdAt: firebase.firestore.Timestamp.now()
+                });
+                
+                // Bonus reputation for participating
+                const newRep = (this.userData.reputation || 0) + 5;
+                await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('users').doc(this.user.uid).update({
+                    reputation: newRep
+                });
+                this.userData.reputation = newRep;
+                this.updateUI();
+
+                input.value = '';
+                alert('Your answer has been sent to moderation!');
+            },
+
+            renderModQueue() {
+                const body = document.getElementById('mod-queue-container');
+                const pending = this.data.answers.filter(a => a.status === 'pending');
+                body.innerHTML = pending.map(a => `
+                    <div class="bg-white p-6 rounded-2xl border border-slate-200 flex justify-between items-center">
+                        <div>
+                            <p class="text-sm font-bold mb-1">${a.content}</p>
+                            <p class="text-xs text-slate-400">By ${a.authorName} for Post ID: ${a.postId}</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="app.moderate('${a.id}', 'published')" class="p-2 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100"><i data-lucide="check"></i></button>
+                            <button onclick="app.moderate('${a.id}', 'rejected')" class="p-2 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100"><i data-lucide="x"></i></button>
+                        </div>
+                    </div>
+                `).join('') || '<div class="p-10 text-center text-slate-400 font-bold">Queue is empty</div>';
+                lucide.createIcons();
+            },
+
+            async moderate(id, status) {
+                await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('answers').doc(id).update({ status });
+            },
+
+            renderAdmin() {
+                const container = document.getElementById('admin-user-list');
+                container.innerHTML = `
+                    <table class="w-full text-left">
+                        <thead class="bg-slate-50 border-b border-slate-200">
+                            <tr>
+                                <th class="px-6 py-4 text-xs font-black uppercase text-slate-400">Identity</th>
+                                <th class="px-6 py-4 text-xs font-black uppercase text-slate-400">Reputation</th>
+                                <th class="px-6 py-4 text-xs font-black uppercase text-slate-400">Access Role</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${this.data.users.map(u => `
+                                <tr>
+                                    <td class="px-6 py-4 text-sm font-bold">${u.displayName}</td>
+                                    <td class="px-6 py-4 text-sm font-black text-amber-600">${u.reputation || 0}</td>
+                                    <td class="px-6 py-4">
+                                        <select onchange="app.updateRole('${u.uid}', this.value)" class="bg-slate-50 border rounded-lg p-1 text-xs" ${u.uid === this.user.uid ? 'disabled' : ''}>
+                                            <option value="standard" ${u.role === 'standard' ? 'selected' : ''}>Standard</option>
+                                            <option value="moderator" ${u.role === 'moderator' ? 'selected' : ''}>Moderator</option>
+                                            <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
+                                        </select>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+            },
+
+            async updateRole(uid, role) {
+                await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('users').doc(uid).update({ role });
+            }
+        };
+
+        window.onload = () => app.init();
+    </script>
+</body>
+</html>
